@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Clicker Game</title>
+<style>
+body { font-family: 'Segoe UI', sans-serif; text-align:center; margin:0; padding:0;
+       background: radial-gradient(circle at 50% 50%, #1e3c72, #2a5298, #000); color:#fff; overflow-x:hidden; }
+h1 { font-size:50px; margin:20px 0; background: linear-gradient(90deg,#FFD700,#FF4500,#00FFFF);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+#score { font-size:32px; margin:10px; }
+#clickButton { padding:25px 50px; font-size:28px; border-radius:15px; border:none; cursor:pointer;
+  background:linear-gradient(45deg,#ff7f50,#ff4500); color:white; box-shadow:0 5px #d45d3b; transition:all 0.2s; }
+#clickButton:hover { box-shadow:0 0 30px #FFD700; transform:scale(1.05); }
+.progress-bar { width:400px; height:25px; background:rgba(255,255,255,0.3); border-radius:15px; margin:20px auto; }
+.progress-fill { height:100%; width:0%; background:linear-gradient(90deg,#FFD700,#FF4500); border-radius:15px; transition:width 0.3s; }
+
+#shopToggle { position:fixed; top:20px; right:20px; padding:12px 20px; border-radius:12px; border:none;
+  background:linear-gradient(45deg,#FF69B4,#FF4500); color:white; cursor:pointer; z-index:1001; }
+#shopPanel { position:fixed; top:0; right:-320px; width:300px; height:100%; background:rgba(0,0,0,0.85);
+  box-shadow:-3px 0 20px #FFD700; padding:20px; overflow-y:auto; transition:right 0.4s; z-index:1000; }
+#shopPanel.show { right:0; }
+#upgrades button { display:block; width:90%; margin:8px auto; padding:10px; font-size:16px; border:none;
+  border-radius:12px; background:linear-gradient(45deg,#1abc9c,#16a085); color:#fff; cursor:pointer;
+  box-shadow:0 4px #16a085,0 0 10px #00FFFF; transition:all 0.2s; text-align:left;}
+#upgrades button:hover { transform:scale(1.05); box-shadow:0 0 20px #FFD700;}
+#upgrades button img { width:24px; height:24px; margin-right:6px; vertical-align:middle; transition:transform 0.2s;}
+#upgrades button:hover img { transform:scale(1.3) rotate(10deg); }
+
+#achievements { margin-top:30px; display:inline-block; text-align:left; background:rgba(0,0,0,0.3); padding:15px 25px;
+  border-radius:15px; max-width:450px; }
+.achievement-item { margin:8px 0; display:flex; align-items:center; opacity:0.5; transition:all 0.3s; }
+.achievement-item img { width:30px; height:30px; margin-right:10px; }
+.achieved { opacity:1; color:#FFD700; font-weight:bold; animation:bounce 0.5s ease-out; }
+@keyframes bounce {0%{transform:scale(0);}50%{transform:scale(1.2);}100%{transform:scale(1);} }
+
+.particle { position:fixed; font-size:24px; pointer-events:none; animation:rise 1s forwards; }
+@keyframes rise {0%{opacity:1; transform:translateY(0) scale(1);}50%{transform:translateY(-50px) scale(1.3);}100%{opacity:0; transform:translateY(-100px) scale(1.5);}}
+.confetti { position:fixed; width:8px; height:8px; opacity:0.8; pointer-events:none; animation:confettiFall 1s linear forwards;}
+@keyframes confettiFall {0%{transform:translateY(0) rotate(0deg);}100%{transform:translateY(600px) rotate(360deg); opacity:0;}}
+
+#endMessage { display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+  font-size:50px; color:#FFD700; text-shadow:2px 2px 20px #FF4500; z-index:2000; }
+</style>
+</head>
+<body>
+
+<h1>Ultimate Clicker</h1>
+<div id="score">Score: 0 / 10000</div>
+<div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+<button id="clickButton">Click Me!</button>
+
+<button id="shopToggle">Toggle Shop</button>
+<div id="shopPanel">
+  <h2>Upgrades</h2>
+  <div id="upgrades"></div>
+</div>
+
+<h2>Achievements</h2>
+<div id="achievements"></div>
+
+<div id="endMessage">🎉 You made it to the end! 🎉</div>
+
+<audio id="clickSound" src="https://freesound.org/data/previews/256/256113_3263906-lq.mp3"></audio>
+<audio id="achievementSound" src="https://freesound.org/data/previews/403/403008_5121236-lq.mp3"></audio>
+
+<script>
+let score=0, clickValue=1, autoClickValue=0;
+const maxScore=10000;
+const scoreDisplay=document.getElementById('score');
+const clickButton=document.getElementById('clickButton');
+const progressFill=document.getElementById('progressFill');
+const upgradesDiv=document.getElementById('upgrades');
+const achievementsDiv=document.getElementById('achievements');
+const shopPanel=document.getElementById('shopPanel');
+const shopToggle=document.getElementById('shopToggle');
+const clickSound=document.getElementById('clickSound');
+const achievementSound=document.getElementById('achievementSound');
+const endMessage=document.getElementById('endMessage');
+
+const achievements={};
+for(let i=1;i<=20;i++) achievements['ach'+i]=false;
+
+// Toggle shop
+shopToggle.addEventListener('click', ()=>{ shopPanel.classList.toggle('show'); });
+
+// Upgrades
+const upgradesList=[
+{name:"+1 per click", cost:10, effect:()=>clickValue+=1},
+{name:"+2 per click", cost:30, effect:()=>clickValue+=2},
+{name:"+5 per click", cost:70, effect:()=>clickValue+=5},
+{name:"+10 per click", cost:150, effect:()=>clickValue+=10},
+{name:"Auto-click +1/sec", cost:50, effect:()=>autoClickValue+=1},
+{name:"Auto-click +2/sec", cost:120, effect:()=>autoClickValue+=2},
+{name:"Auto-click +5/sec", cost:250, effect:()=>autoClickValue+=5},
+{name:"Click x2 multiplier", cost:200, effect:()=>clickValue*=2},
+{name:"Auto-click x2 multiplier", cost:300, effect:()=>autoClickValue*=2},
+{name:"Mega Boost +20 per click", cost:400, effect:()=>clickValue+=20},
+{name:"+50 per click", cost:600, effect:()=>clickValue+=50},
+{name:"+100 per click", cost:800, effect:()=>clickValue+=100},
+{name:"Auto-click +10/sec", cost:700, effect:()=>autoClickValue+=10},
+{name:"Auto-click +20/sec", cost:1000, effect:()=>autoClickValue+=20},
+{name:"Click x3 multiplier", cost:1200, effect:()=>clickValue*=3},
+{name:"Auto-click x3 multiplier", cost:1500, effect:()=>autoClickValue*=3},
+{name:"Mega Boost +50 per click", cost:1800, effect:()=>clickValue+=50},
+{name:"Mega Boost +100 per click", cost:2200, effect:()=>clickValue+=100},
+{name:"Click x5 multiplier", cost:3000, effect:()=>clickValue*=5},
+{name:"Auto-click x5 multiplier", cost:3500, effect:()=>autoClickValue*=5},
+];
+const upgradeIcons=Array(20).fill('https://img.icons8.com/emoji/48/000000/plus-emoji.png');
+upgradesList.forEach((u,i)=>{
+  const btn=document.createElement('button');
+  btn.innerHTML=`<img src="${upgradeIcons[i]}"> ${u.name} (Cost: ${u.cost})`;
+  btn.addEventListener('click', ()=>{
+    if(score>=u.cost){ score-=u.cost; u.effect(); updateScore(); spawnParticles(btn);}
+    else alert("Not enough points!");
+  });
+  upgradesDiv.appendChild(btn);
+});
+
+// Achievements
+const thresholds=[500,1000,1500,2000,2500,3000,3500,4000,4500,5000,5500,6000,6500,7000,7500,8000,8500,9000,9500,10000];
+for(let i=0;i<20;i++){
+  const div=document.createElement('div'); div.classList.add('achievement-item'); div.id='ach'+(i+1);
+  const img=document.createElement('img'); img.src='https://img.icons8.com/emoji/48/000000/star-emoji.png';
+  div.appendChild(img); div.appendChild(document.createTextNode(`Score ${thresholds[i]}`));
+  achievementsDiv.appendChild(div);
+}
+
+// Functions
+function updateScore(){
+  scoreDisplay.textContent=`Score: ${score} / ${maxScore}`;
+  progressFill.style.width=Math.min(score/maxScore*100,100)+'%';
+  if(score>=maxScore){ endMessage.style.display='block'; }
+}
+
+function handleClick(){
+  if(score<maxScore){
+    score+=clickValue;
+    if(score>maxScore) score=maxScore;
+    updateScore();
+    checkAchievements();
+    spawnClickParticles();
+    clickSound.currentTime=0; clickSound.play();
+  }
+}
+clickButton.addEventListener('click', handleClick);
+
+setInterval(()=>{
+  if(score<maxScore){
+    score+=autoClickValue;
+    if(score>maxScore) score=maxScore;
+    updateScore();
+    checkAchievements();
+  }
+},1000);
+
+function checkAchievements(){
+  for(let i=0;i<20;i++){
+    if(score>=thresholds[i] && !achievements['ach'+(i+1)]){
+      achievements['ach'+(i+1)]=true;
+      const el=document.getElementById('ach'+(i+1));
+      el.classList.add('achieved');
+      achievementSound.currentTime=0; achievementSound.play();
+      confettiBurst();
+    }
+  }
+}
+
+function spawnClickParticles(){
+  const p=document.createElement('div'); p.classList.add('particle'); p.textContent=`+${clickValue}`;
+  const rect=clickButton.getBoundingClientRect();
+  p.style.left=rect.left+rect.width/2+'px';
+  p.style.top=rect.top-20+'px';
+  document.body.appendChild(p); setTimeout(()=>p.remove(),1000);
+}
+
+function spawnParticles(btn){
+  for(let i=0;i<10;i++){
+    const p=document.createElement('div'); p.classList.add('particle'); p.textContent='+';
+    const rect=btn.getBoundingClientRect();
+    p.style.left=rect.left+Math.random()*rect.width+'px';
+    p.style.top=rect.top+Math.random()*rect.height+'px';
+    document.body.appendChild(p); setTimeout(()=>p.remove(),800);
+  }
+}
+
+function confettiBurst(){for(let i=0;i<50;i++){const c=document.createElement('div');c.classList.add('confetti');c.style.left=Math.random()*window.innerWidth+'px';
+c.style.background=['#FFD700','#FF4500','#00FFFF','#FF69B4','#ADFF2F'][Math.floor(Math.random()*5)];document.body.appendChild(c);
+setTimeout(()=>c.remove(),1000);}
+}
+</script>
+</body>
+</html>
